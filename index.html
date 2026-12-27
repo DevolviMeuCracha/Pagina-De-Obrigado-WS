@@ -6,6 +6,196 @@
   <!-- Google Tag Manager -->
   <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;j.src="https://gtm.devolvimeucracha.com.br/anawhnrub.js?"+i;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','6107u7r=CxFPKTw6TDozTUs0IE4wSBRIQEBZUQUAXxEXGAcbFwcPEAcNGhYCBgNbEQEFWQMc');</script>
   <!-- End Google Tag Manager -->
+  <!-- DMC base: visita e pesquisa (contrato v1). Roda antes das tags do GTM. Não leva senha nem chave. -->
+  <script>
+  (function () {
+    var URL_CHEGADA = location.href;
+    var REFERENCIA = document.referrer;
+    try {
+      var ENDERECO = 'https://mefcmvemobwazuuvgxzy.supabase.co/functions/v1/base-receber';
+      var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      var UTMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+      var IDS = ['fbclid', 'li_fat_id', 'gclid', 'oppref'];
+
+      function novoUuid() {
+        try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+        var b = [], i;
+        try { b = crypto.getRandomValues(new Uint8Array(16)); }
+        catch (e) { for (i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256); }
+        b[6] = (b[6] & 15) | 64;
+        b[8] = (b[8] & 63) | 128;
+        var h = '';
+        for (i = 0; i < 16; i++) {
+          h += (b[i] + 256).toString(16).slice(1);
+          if (i === 3 || i === 5 || i === 7 || i === 9) h += '-';
+        }
+        return h;
+      }
+
+      /* Ponto único do consentimento: o aviso de cookies entra aqui depois. */
+      function consentimento() { return null; }
+
+      /* 1. Id do navegador: sempre uuid; troca o formato antigo do cookie "index". */
+      function lerCookieIndex() {
+        try {
+          var partes = document.cookie ? document.cookie.split('; ') : [];
+          for (var i = 0; i < partes.length; i++) {
+            var corte = partes[i].indexOf('=');
+            if (partes[i].slice(0, corte) !== 'index') continue;
+            var valor = partes[i].slice(corte + 1);
+            try { valor = decodeURIComponent(valor); } catch (e) {}
+            if (UUID.test(valor)) return valor.toLowerCase();
+          }
+        } catch (e) {}
+        return null;
+      }
+      var navegador = lerCookieIndex();
+      if (!navegador) {
+        try {
+          var guardado = localStorage.getItem('index');
+          if (guardado && UUID.test(guardado)) navegador = guardado.toLowerCase();
+        } catch (e) {}
+      }
+      if (!navegador) navegador = novoUuid();
+      try {
+        var dominio = /(^|\.)devolvimeucracha\.com\.br$/i.test(location.hostname) ? '; domain=.devolvimeucracha.com.br' : '';
+        document.cookie = 'index=' + navegador + '; path=/; max-age=34560000' + dominio + '; SameSite=Lax; Secure';
+      } catch (e) {}
+      try { localStorage.setItem('index', navegador); } catch (e) {}
+      try { sessionStorage.setItem('index', navegador); } catch (e) {}
+
+      /* 2. Id da sessão. */
+      var sessao = null;
+      try { sessao = sessionStorage.getItem('dmc_sessao'); } catch (e) {}
+      if (!sessao || !UUID.test(sessao)) {
+        sessao = novoUuid();
+        try { sessionStorage.setItem('dmc_sessao', sessao); } catch (e) {}
+      }
+
+      /* 3. Página e clique, lidos do endereço como chegou (antes de o GTM reescrever). */
+      var paginaUrl = URL_CHEGADA;
+      var clique = null;
+      var idLigacao = null;
+      var parametros = null;
+      try { parametros = new URL(URL_CHEGADA).searchParams; } catch (e) {}
+      if (URL_CHEGADA.length > 2000) {
+        paginaUrl = location.origin + location.pathname;
+        parametros = null;
+      }
+      if (parametros) {
+        var achou = false, cabe = true, bloco = {}, k, v;
+        for (k = 0; k < UTMS.length; k++) {
+          v = parametros.get(UTMS[k]);
+          if (v === null || v === '') { bloco[UTMS[k]] = null; continue; }
+          if (v.length > 200) cabe = false;
+          bloco[UTMS[k]] = v;
+          achou = true;
+        }
+        for (k = 0; k < IDS.length; k++) {
+          v = parametros.get(IDS[k]);
+          if (v === null || v === '') { bloco[IDS[k]] = null; continue; }
+          if (v.length > 500) cabe = false;
+          bloco[IDS[k]] = v;
+          achou = true;
+        }
+        if (achou && cabe) clique = bloco;
+        var ligacao = parametros.get('id_ligacao');
+        if (ligacao && ligacao.length === 10) idLigacao = ligacao;
+      }
+      var origem = (REFERENCIA && REFERENCIA.length <= 2000) ? REFERENCIA : null;
+
+      function dispositivo() {
+        var largura = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || (window.screen && screen.width) || 0;
+        if (largura <= 767) return 'celular';
+        if (largura <= 1024) return 'tablet';
+        return 'computador';
+      }
+
+      function tamanho(texto) {
+        try { return new TextEncoder().encode(texto).length; } catch (e) { return texto.length * 3; }
+      }
+
+      /* 4. Envio: 4 s de limite, no máximo 2 tentativas com o mesmo corpo. */
+      function postar(corpo, tentativa, aoResponder, eventoId) {
+        if (!window.fetch) {
+          try {
+            if (navigator.sendBeacon) navigator.sendBeacon(ENDERECO, new Blob([corpo], { type: 'text/plain;charset=UTF-8' }));
+          } catch (e) {}
+          return;
+        }
+        var opcoes = {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body: corpo,
+          keepalive: true,
+          credentials: 'omit'
+        };
+        var relogio = null;
+        try {
+          var controle = new AbortController();
+          opcoes.signal = controle.signal;
+          relogio = setTimeout(function () { try { controle.abort(); } catch (e) {} }, 4000);
+        } catch (e) {}
+        function repetir() {
+          if (tentativa < 2) setTimeout(function () { postar(corpo, 2, aoResponder, eventoId); }, 1500);
+        }
+        fetch(ENDERECO, opcoes).then(function (resposta) {
+          return resposta.json().then(function (dados) {
+            clearTimeout(relogio);
+            if (dados && dados.ok === true) {
+              if (aoResponder) { try { aoResponder(dados, eventoId); } catch (e) {} }
+            } else if (dados && dados.ok === false && dados.tentar_de_novo === true) {
+              repetir();
+            }
+          }, function () {
+            clearTimeout(relogio);
+            if (resposta.status >= 500) repetir();
+          });
+        }, function () {
+          clearTimeout(relogio);
+          repetir();
+        });
+      }
+
+      function enviar(nome, extras, aoResponder) {
+        var eventoId = novoUuid();
+        try {
+          var envio = {
+            v: 1,
+            evento_id: eventoId,
+            nome: nome,
+            ocorrido_em: new Date().toISOString(),
+            navegador_id: navegador,
+            sessao_id: sessao,
+            pagina: { url: paginaUrl, site_origem: origem },
+            funil: 'ws',
+            dispositivo: dispositivo(),
+            consentimento: consentimento()
+          };
+          if (idLigacao) envio.id_ligacao = idLigacao;
+          if (extras) {
+            for (var chave in extras) {
+              if (Object.prototype.hasOwnProperty.call(extras, chave)) envio[chave] = extras[chave];
+            }
+          }
+          var corpo = JSON.stringify(envio);
+          if (tamanho(corpo) <= 15000) postar(corpo, 1, aoResponder, eventoId);
+        } catch (e) {}
+        return eventoId;
+      }
+
+      /* 5. Visita: uma por carregamento. Nada vai ao dataLayer aqui. */
+      var visitaId = enviar('visita', clique ? { clique: clique } : null);
+
+      window.dmcBase = {
+        navegador_id: navegador,
+        sessao_id: sessao,
+        visita_evento_id: visitaId,
+        enviar: enviar
+      };
+    } catch (e) {}
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>Inscrição confirmada — Workshop Devolvi Meu Crachá</title>
@@ -1058,7 +1248,7 @@
                 <div class="step-body">
                   <label for="email" class="sr-only">Qual seu melhor e-mail?</label>
                   <input type="email" id="email" class="form-input" placeholder="exemplo@exemplo.com"
-                    autocomplete="email" inputmode="email" spellcheck="false">
+                    autocomplete="email" inputmode="email" spellcheck="false" maxlength="254">
                 </div>
                 <div class="step-nav nav-end">
                   <button type="button" class="btn-next" data-action="next" id="step1Next" disabled>Próximo</button>
@@ -1155,7 +1345,7 @@
                 <p class="step-sub">(opcional — pode pular se preferir)</p>
                 <div class="step-body">
                   <label for="expectativa" class="sr-only">O que você mais espera desse workshop?</label>
-                  <textarea id="expectativa" class="form-textarea" rows="4" placeholder="Sua resposta..."></textarea>
+                  <textarea id="expectativa" class="form-textarea" rows="4" placeholder="Sua resposta..." maxlength="2000"></textarea>
                 </div>
                 <p class="form-error" id="form-error" role="alert" hidden></p>
                 <div class="step-nav">
@@ -1444,6 +1634,31 @@
           website: honeypotValue, // honeypot — backend descarta se preenchido
           origem: 'obrigado' // identifica que veio da página de obrigado pós-compra
         };
+
+        // Base nova (projeto DMC 2027): manda a pesquisa em segundo plano.
+        // Não espera resposta e nunca trava o formulário; o envio ao Apps Script abaixo segue igual.
+        try {
+          if (!honeypotValue && window.dmcBase && typeof window.dmcBase.enviar === 'function') {
+            const respostasBase = [
+              ['faixa_etaria', formState.faixaEtaria],
+              ['genero', formState.genero],
+              ['renda', formState.faixaSalarial],
+              ['situacao', formState.situacao],
+              ['quando_comecar', formState.comprometimento],
+              ['expectativa', Array.from(String(formState.expectativa || '')).slice(0, 2000).join('')]
+            ].filter(item => item[1] !== '' && item[1] != null)
+              .map(item => ({ pergunta: item[0], resposta: item[1] }));
+            window.dmcBase.enviar('pesquisa_enviada', {
+              pessoa: { email: String(formState.email || '').trim(), telefone: null, nome: null },
+              formulario: { codigo: 'pesquisa', respostas: respostasBase }
+            }, function (resposta, eventoId) {
+              if (resposta && resposta.sql_novo === true) {
+                window.dataLayer = window.dataLayer || [];
+                window.dataLayer.push({ event: 'base_lead_sql', event_id: eventoId });
+              }
+            });
+          }
+        } catch (erroBase) { /* a base nunca interrompe a pesquisa */ }
 
         try {
           const response = await fetch(ENDPOINT_URL, {
