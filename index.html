@@ -78,6 +78,14 @@
       var idLigacao = null;
       var parametros = null;
       try { parametros = new URL(URL_CHEGADA).searchParams; } catch (e) {}
+      /* Recarga, volta, ou endereço que a Tag Index do GTM reescreveu neste navegador
+         (sck = id do navegador): não é chegada nova, então a visita vai sem o bloco clique. */
+      var chegadaNova = true;
+      try {
+        var navegacao = performance.getEntriesByType('navigation')[0];
+        var tipo = navegacao ? navegacao.type : ['navigate', 'reload', 'back_forward'][performance.navigation.type];
+        if (tipo === 'reload' || tipo === 'back_forward') chegadaNova = false;
+      } catch (e) {}
       if (URL_CHEGADA.length > 2000) {
         paginaUrl = location.origin + location.pathname;
         parametros = null;
@@ -98,7 +106,9 @@
           bloco[IDS[k]] = v;
           achou = true;
         }
-        if (achou && cabe) clique = bloco;
+        var sck = parametros.get('sck');
+        if (sck && sck.toLowerCase() === navegador) chegadaNova = false;
+        if (achou && cabe && chegadaNova) clique = bloco;
         var ligacao = parametros.get('id_ligacao');
         if (ligacao && ligacao.length === 10) idLigacao = ligacao;
       }
